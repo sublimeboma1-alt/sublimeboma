@@ -13,6 +13,30 @@ from .service import digest, serialize
 
 @override_settings(SYNC_RECEIVER=True, SYNC_SOURCE='test')
 class ReceiveTests(TransactionTestCase):
+    def test_existing_account_keeps_online_password_and_permissions(self):
+        identity = f'auth.user:{self.admin.pk}'
+        original = self.admin.password
+        row = serialize(self.admin)
+        row['fields'].update(password='different-local-hash', is_superuser=False, is_staff=False)
+        payload = self.payload()
+        payload['changes'][identity] = {'row': row, 'files': {}}
+        self.assertEqual(self.send(payload).status_code, 200)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.password, original)
+        self.assertTrue(self.admin.is_superuser)
+        self.assertTrue(self.admin.is_staff)
+        self.assertTrue(IdentiteEtablissement.objects.filter(pk=900).exists())
+
+    def test_account_id_collision_with_different_username_blocks_batch(self):
+        row = serialize(self.admin)
+        row['fields']['username'] = 'autre-personne'
+        payload = self.payload()
+        payload['changes'][f'auth.user:{self.admin.pk}'] = {'row': row, 'files': {}}
+        response = self.send(payload)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('noms utilisateur', response.json()['detail'])
+        self.assertFalse(IdentiteEtablissement.objects.filter(pk=900).exists())
+
     @override_settings(SYNC_RECEIVER=False)
     def test_hosted_receiver_does_not_require_windows_credentials_module(self):
         import sys

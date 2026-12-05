@@ -70,19 +70,27 @@ def apply(payload, state, allow_replace=False):
     if set(changes).intersection(deletes):
         raise ValueError('Operation dupliquee')
     operations = {}
+    preserved_users = set()
     for identity in list(changes) + deletes:
         label, pk = identity.rsplit(':', 1)
         if label not in allowed:
             raise ValueError('Modele interdit')
         model = allowed[label]
         obj = model._base_manager.filter(pk=pk).first()
+        incoming = changes.get(identity, {}).get('row')
+        if label == 'auth.user' and obj is not None and incoming is not None:
+            # Les comptes restent geres sur chaque installation. Un meme ID
+            # doit cependant designer le meme utilisateur pour les liens agents.
+            if incoming.get('fields', {}).get('username') != obj.username:
+                raise ValueError(f'Compte different pour le meme identifiant : {identity}. '
+                                 'Les noms utilisateur local et en ligne doivent correspondre.')
+            preserved_users.add(identity)
         actual = digest(serialize(obj)) if obj else None
         expected = state.snapshot.get(identity)
-        if expected is not None and actual != expected:
+        if expected is not None and actual != expected and identity not in preserved_users:
             raise ValueError(f'Conflit en ligne : {identity}')
         if expected is None and obj is not None:
-            incoming = changes.get(identity, {}).get('row')
-            if not allow_replace and digest(incoming) != actual:
+            if not allow_replace and identity not in preserved_users and digest(incoming) != actual:
                 raise ValueError(f'Identifiant deja utilise en ligne : {identity}')
         if identity in deletes and expected is None:
             raise ValueError('Suppression non suivie')
@@ -103,6 +111,8 @@ def apply(payload, state, allow_replace=False):
             row = packet['row']
             if key(row) != identity:
                 raise ValueError('Identifiant incoherent')
+            if identity in preserved_users:
+                continue
             model, _ = operations[identity]
             # Copie : ne pas modifier le contenu signe par le hash du lot.
             row = json.loads(json.dumps(row))
