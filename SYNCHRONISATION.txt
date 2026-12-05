@@ -1,76 +1,30 @@
-SYNCHRONISATION LOCALE VERS PYTHONANYWHERE
+ENVOYER LES DONNEES LOCALES EN LIGNE
 
-Le poste local conserve ses enregistrements dans sublime_local (MySQL).
-Le navigateur doit ouvrir http://127.0.0.1:8000 ou l'adresse LAN du poste.
-Le programme envoie uniquement les differences vers :
-https://sublimeboma.pythonanywhere.com/misenjour/
-Il ne se connecte jamais directement au MySQL distant.
+Sur votre poste, lancer simplement :
+    python synchroniser.py
 
-1. Installer le meme code sur le poste et sur PythonAnywhere.
-   Executer sur chacun : python manage.py migrate
-   Sauvegarder les deux bases avant le premier transfert.
-   Les donnees initiales doivent provenir de la meme base, avec les memes IDs.
-   Une collision d'IDs avec des valeurs differentes bloque le transfert.
-   Aucun rapprochement automatique par nom n'est fait.
+Le programme lit la base locale configuree dans sublime/settings.py et
+transmet les changements a :
+    https://sublimeboma.pythonanywhere.com/misenjour/
 
-2. Generer un secret : python -c "import secrets; print(secrets.token_urlsafe(48))"
-   Configurer le meme SUBLIME_SYNC_TOKEN dans les deux environnements.
-   Configurer SUBLIME_SYNC_SOURCE avec le meme nom des deux cotes
-   (par defaut sublime-boma-local). Une seule source locale est prise en charge.
+Il envoie les creations, modifications et suppressions toutes les 30 secondes.
+En cas de coupure Internet, il conserve le lot et recommence automatiquement.
+Ctrl+C pour arreter. Pour un seul envoi : python synchroniser.py --une-fois
 
-3. Sur PythonAnywhere, definir les variables AVANT get_wsgi_application()
-   dans le fichier WSGI (ou les charger depuis un fichier prive) :
-       os.environ['SUBLIME_SYNC_RECEIVER'] = '1'
-       os.environ['SUBLIME_SYNC_TOKEN'] = 'votre-secret'
-       os.environ['DB_NAME'] = 'maspboma$sublimeboma'
-       os.environ['DB_USER'] = 'maspboma'
-       os.environ['DB_PASSWORD'] = 'votre-mot-de-passe-MySQL'
-       os.environ['DB_HOST'] = 'maspboma.mysql.pythonanywhere-services.com'
-       os.environ['DB_PORT'] = '3306'
-   Definir aussi ces variables dans la console qui execute migrate.
-   Recharger l'application Web apres configuration.
-   Ne pas definir SUBLIME_SYNC_RECEIVER=1 sur le poste local.
+Le meme projet Django sur PythonAnywhere contient la fonction qui recoit
+les donnees a cette URL. Aucune application supplementaire n'est necessaire.
+Apres avoir envoye le code sur le site, executer python manage.py migrate.
 
-4. Sur le poste, PowerShell :
-       $env:SUBLIME_SYNC_TOKEN = 'votre-secret'
-       python manage.py sync_online
-   Puis, pour tourner en continu :
-       python manage.py sync_online --watch --interval 30
-   Ou lancer synchroniser_sublime.bat depuis un environnement configure.
-   Le programme doit rester lance, en parallele du serveur local.
-   Pour un lancement automatique, utiliser le Planificateur de taches Windows
-   avec le meme interpreteur Python, dossier de travail et variables.
+Sur le serveur, definir SUBLIME_SYNC_RECEIVER=1 puis recharger le site.
+Au lancement, saisir le nom et le mot de passe de votre compte administrateur
+habituel du site (superadministrateur). Aucun secret supplementaire a creer.
+Les identifiants ne sont pas enregistres sur le disque.
 
-Les creations, modifications, suppressions, photos et fichiers sont transmis.
-Les mises a jour en masse sont detectees par comparaison periodique.
-Les utilisateurs sont transmis pour conserver les liens agents/paiements ;
-les groupes, permissions, sessions et journaux administratifs restent propres
-a chaque installation. Les mots de passe sont transmis sous forme de hash.
-Les deux installations doivent disposer du meme schema/migrations.
+La configuration MySQL distante reste celle du serveur ; le programme local
+utilise uniquement HTTPS pour lui envoyer les donnees.
 
-La base locale est la source de reference. Reserver les modifications metier
-au poste local. Une modification en ligne d'une ligne suivie bloque son prochain
-transfert : il faut alors rapprocher les donnees avant de reprendre.
-Ne pas effacer la table synchronisation_syncstate : elle contient les lots
-en attente, les revisions et les confirmations. La sauvegarder avec la base.
-Une panne apres reception mais avant confirmation ne rejoue pas les effets.
-
-Si les donnees existantes doivent volontairement etre remplacees au premier
-lot, SUBLIME_SYNC_ALLOW_INITIAL_REPLACE=1 sur le serveur autorise le remplacement
-des IDs presents dans ce lot. Sauvegarde et verification prealables indispensables.
-Desactiver ensuite cette option. Les lignes uniquement distantes sont conservees.
-
-Un lot est applique dans une transaction ; un conflit ou une relation invalide
-annule toutes ses modifications en base. Les fichiers sont stockes par empreinte
-de contenu ; un echec peut laisser un fichier inutilise, jamais une ligne validee
-partiellement. Les fichiers manquants localement sont signales : les donnees
-restent synchronisables et les fichiers existants en ligne sont conserves.
-Restaurer les fichiers dans media/ pour qu'ils soient transmis au prochain lot.
-Les suppressions ne purgent pas les fichiers physiques.
-La taille maximale du corps HTTP est de 64 Mio, y compris fichiers en base64.
-Verifier aussi les limites du proxy/hebergeur. Ce protocole convient a une base
-scolaire de taille moderee ; un premier transfert plus grand exige un import
-initial ou une evolution vers un transfert par lots dependants.
-
-Ce code prepare la synchronisation ; le deploiement PythonAnywhere et les
-variables d'environnement doivent etre effectues pour la rendre operationnelle.
+La base locale est la reference. Utiliser des bases issues de la meme copie
+pour conserver les memes identifiants. Une collision ou une modification
+directe en ligne bloque le lot concerne pour eviter d'ecraser ces donnees.
+Ne pas effacer la table synchronisation_syncstate.
+Les fichiers absents localement sont signales sans bloquer les autres donnees.

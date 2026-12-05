@@ -1,9 +1,11 @@
 import json
+import http.cookiejar
+from getpass import getpass
 import socket
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urljoin
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -23,12 +25,13 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if settings.SYNC_RECEIVER:
             raise CommandError('Executer ce programme sur le poste local uniquement.')
-        if len(settings.SYNC_TOKEN) < 32:
-            raise CommandError('Configurer SUBLIME_SYNC_TOKEN avec au moins 32 caracteres.')
         if urlparse(settings.SYNC_URL).scheme != 'https':
             raise CommandError('SUBLIME_SYNC_URL doit utiliser HTTPS.')
         if options['interval'] < 1:
             raise CommandError('Intervalle minimum : 1 seconde.')
+        self.username = input('Compte administrateur du site : ').strip()
+        self.password = getpass('Mot de passe du site : ')
+        self.opener = None
         # Verrou de processus, libere automatiquement meme en cas de crash.
         with socket.socket() as lock:
             if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
@@ -40,6 +43,8 @@ class Command(BaseCommand):
             while True:
                 try:
                     close_old_connections()
+                    if self.opener is None:
+                        self.connect()
                     self.send_once()
                 except KeyboardInterrupt:
                     return
@@ -53,6 +58,29 @@ class Command(BaseCommand):
                     time.sleep(options['interval'])
                 except KeyboardInterrupt:
                     return
+
+    def connect(self):
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
+        opener = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect)
+        base = urljoin(settings.SYNC_URL, '/')
+        with opener.open(base + 'comptes/api/session/', timeout=45) as response:
+            session = json.load(response)
+        request = urllib.request.Request(base + 'comptes/api/login/',
+            data=json.dumps({'username': self.username, 'password': self.password}).encode(),
+            headers={'Content-Type': 'application/json', 'X-CSRFToken': session['csrf_token'],
+                     'Referer': base}, method='POST')
+        try:
+            with opener.open(request, timeout=45) as response:
+                session = json.load(response)
+        except urllib.error.HTTPError as error:
+            raise CommandError('Connexion refusee : verifier votre compte et mot de passe du site.') from error
+        if not session.get('user', {}).get('is_superuser'):
+            raise CommandError('Ce compte doit etre superadministrateur sur le site.')
+        self.csrf = session['csrf_token']
+        self.opener = opener
 
     def send_once(self):
         state, _ = SyncState.objects.get_or_create(source=settings.SYNC_SOURCE)
@@ -75,16 +103,14 @@ class Command(BaseCommand):
             state.save()
         payload = state.pending['payload']
         request = urllib.request.Request(settings.SYNC_URL, data=json.dumps(payload).encode(),
-                  headers={'Authorization': 'Bearer ' + settings.SYNC_TOKEN,
+                  headers={'X-CSRFToken': self.csrf, 'Referer': settings.SYNC_URL,
                            'Content-Type': 'application/json'}, method='POST')
         try:
-            # Ne jamais transmettre un jeton via une redirection.
-            class NoRedirect(urllib.request.HTTPRedirectHandler):
-                def redirect_request(self, *args, **kwargs):
-                    return None
-            with urllib.request.build_opener(NoRedirect).open(request, timeout=45) as response:
+            with self.opener.open(request, timeout=45) as response:
                 ack = json.load(response)
         except urllib.error.HTTPError as error:
+            if error.code in (401, 403):
+                self.opener = None
             detail = error.read(2000).decode(errors='replace')
             raise CommandError(f'Serveur HTTP {error.code} : {detail}') from error
         if ack.get('revision') != payload['revision'] or ack.get('digest') != digest(payload):

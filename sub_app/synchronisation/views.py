@@ -1,26 +1,23 @@
-import hmac
 import json
 import logging
 
 from django.conf import settings
 from django.db import transaction
 from django.http import JsonResponse
-from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 
 from .models import SyncState
 from .service import apply, digest
 
 
-@csrf_exempt
+@csrf_protect
 @require_POST
 def receive(request):
     if not settings.SYNC_RECEIVER:
         return JsonResponse({'detail': 'Reception desactivee'}, status=404)
-    if not settings.SYNC_TOKEN or not hmac.compare_digest(
-        request.headers.get('Authorization', ''), 'Bearer ' + settings.SYNC_TOKEN
-    ):
-        return JsonResponse({'detail': 'Jeton invalide'}, status=403)
+    if not request.user.is_authenticated or not request.user.is_active or not request.user.is_superuser:
+        return JsonResponse({'detail': 'Connexion administrateur requise'}, status=403)
     try:
         payload = json.loads(request.body)
         if payload['source'] != settings.SYNC_SOURCE:

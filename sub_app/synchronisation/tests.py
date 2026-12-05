@@ -3,14 +3,20 @@ from unittest.mock import patch
 from io import BytesIO
 
 from django.test import TransactionTestCase, override_settings
+from django.contrib.auth import get_user_model
+import urllib.request
 
 from sub_app.noyau.models import IdentiteEtablissement
 from .models import SyncState
 from .service import digest, serialize
 
 
-@override_settings(SYNC_RECEIVER=True, SYNC_TOKEN='x' * 40, SYNC_SOURCE='test')
+@override_settings(SYNC_RECEIVER=True, SYNC_SOURCE='test')
 class ReceiveTests(TransactionTestCase):
+    def setUp(self):
+        self.admin = get_user_model().objects.create_superuser('sync-admin', password='test-password')
+        self.client.force_login(self.admin)
+
     def payload(self, name='Ecole', revision=1):
         row = serialize(IdentiteEtablissement(id=900, nom=name))
         # auto_now fields must have concrete values in a fixture.
@@ -19,13 +25,25 @@ class ReceiveTests(TransactionTestCase):
         return {'source': 'test', 'revision': revision,
                 'changes': {'noyau.identiteetablissement:900': {'row': row, 'files': {}}}, 'deletes': []}
 
-    def send(self, payload, token='x' * 40):
-        return self.client.post('/misenjour/', json.dumps(payload), content_type='application/json',
-                                HTTP_AUTHORIZATION='Bearer ' + token)
+    def send(self, payload):
+        return self.client.post('/misenjour/', json.dumps(payload), content_type='application/json')
 
     def test_authentication(self):
-        self.assertEqual(self.send(self.payload(), 'incorrect').status_code, 403)
+        self.client.logout()
+        self.assertEqual(self.send(self.payload()).status_code, 403)
         self.assertFalse(SyncState.objects.exists())
+
+    def test_non_admin_is_rejected(self):
+        user = get_user_model().objects.create_user('normal', password='test-password')
+        self.client.force_login(user)
+        self.assertEqual(self.send(self.payload()).status_code, 403)
+
+    def test_csrf_is_required(self):
+        from django.test import Client
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.admin)
+        self.assertEqual(client.post('/misenjour/', json.dumps(self.payload()),
+                                    content_type='application/json').status_code, 403)
 
     def test_create_retry_update_delete(self):
         first = self.payload()
@@ -62,6 +80,8 @@ class ReceiveTests(TransactionTestCase):
     def test_offline_batch_is_retried_before_new_changes(self):
         from .management.commands.sync_online import Command
         command = Command()
+        command.opener = urllib.request.build_opener()
+        command.csrf = 'test'
         IdentiteEtablissement.objects.create(nom='Avant la coupure')
         with patch('urllib.request.OpenerDirector.open', side_effect=OSError('Hors connexion')):
             with self.assertRaises(OSError):

@@ -181,7 +181,6 @@ LOGIN_URL = 'comptes:login'
 
 # Le poste local conserve sa base MySQL. Seul le serveur active la reception.
 SYNC_RECEIVER = os.environ.get('SUBLIME_SYNC_RECEIVER', '0') == '1'
-SYNC_TOKEN = os.environ.get('SUBLIME_SYNC_TOKEN', '')
 SYNC_SOURCE = os.environ.get('SUBLIME_SYNC_SOURCE', 'sublime-boma-local')
 SYNC_URL = os.environ.get('SUBLIME_SYNC_URL', 'https://sublimeboma.pythonanywhere.com/misenjour/')
 SYNC_ALLOW_INITIAL_REPLACE = os.environ.get('SUBLIME_SYNC_ALLOW_INITIAL_REPLACE', '0') == '1'
