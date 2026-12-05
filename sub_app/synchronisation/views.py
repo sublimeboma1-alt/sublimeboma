@@ -8,7 +8,7 @@ from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST, require_GET
 from django.utils import timezone
 
-from sub_app.synchronisation.models import SyncState, SyncMonitor
+from .models import SyncState, SyncMonitor
 from .service import apply, digest
 from .credentials import credential_path, save_credentials
 
