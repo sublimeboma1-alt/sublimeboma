@@ -179,8 +179,12 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 LOGIN_URL = 'comptes:login'
 
-# Le poste local conserve sa base MySQL. Seul le serveur active la reception.
-SYNC_RECEIVER = os.environ.get('SUBLIME_SYNC_RECEIVER', '0') == '1'
+# Reception automatique pour le projet deploye dans le compte PythonAnywhere
+# sublimeboma. Le poste Windows reste en mode envoi.
+_SYNC_ON_PYTHONANYWHERE = BASE_DIR.as_posix() == '/home/sublimeboma/sublimeboma'
+SYNC_RECEIVER = os.environ.get(
+    'SUBLIME_SYNC_RECEIVER', '1' if _SYNC_ON_PYTHONANYWHERE else '0'
+) == '1'
 SYNC_SOURCE = os.environ.get('SUBLIME_SYNC_SOURCE', 'sublime-boma-local')
 SYNC_URL = os.environ.get('SUBLIME_SYNC_URL', 'https://sublimeboma.pythonanywhere.com/misenjour/')
 SYNC_ALLOW_INITIAL_REPLACE = os.environ.get('SUBLIME_SYNC_ALLOW_INITIAL_REPLACE', '0') == '1'

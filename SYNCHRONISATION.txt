@@ -15,7 +15,15 @@ Le meme projet Django sur PythonAnywhere contient la fonction qui recoit
 les donnees a cette URL. Aucune application supplementaire n'est necessaire.
 Apres avoir envoye le code sur le site, executer python manage.py migrate.
 
-Sur le serveur, definir SUBLIME_SYNC_RECEIVER=1 puis recharger le site.
+La reception s'active automatiquement quand le projet est place dans
+/home/sublimeboma/sublimeboma/ sur PythonAnywhere.
+Le fichier settings.py est donc dans /home/sublimeboma/sublimeboma/sublime/.
+Aucune variable a ajouter dans ce cas.
+Envoyer le fichier sublime/settings.py modifie puis recharger le site
+avec le bouton Reload de l'onglet Web sur PythonAnywhere.
+Le poste local Windows reste automatiquement en mode envoi.
+Si le projet est installe ailleurs, definir SUBLIME_SYNC_RECEIVER=1
+dans l'environnement du serveur avant le chargement de Django.
 Au lancement, saisir le nom et le mot de passe de votre compte administrateur
 habituel du site (superadministrateur). Aucun secret supplementaire a creer.
 Les identifiants ne sont pas enregistres sur le disque.
