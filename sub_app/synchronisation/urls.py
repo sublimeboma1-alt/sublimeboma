@@ -1,4 +1,5 @@
 from django.urls import path
-from .views import receive
+from .views import receive, status
 
-urlpatterns = [path('', receive, name='synchronisation-receive')]
+urlpatterns = [path('', receive, name='synchronisation-receive'),
+               path('statut/', status, name='synchronisation-status')]

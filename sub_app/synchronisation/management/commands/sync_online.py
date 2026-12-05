@@ -10,13 +10,18 @@ from urllib.parse import urlparse, urljoin
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
+from django.utils import timezone
 
-from sub_app.synchronisation.models import SyncState
+from sub_app.synchronisation.models import SyncState, SyncMonitor
 from sub_app.synchronisation.service import digest, snapshot
 
 
 class Command(BaseCommand):
     help = 'Envoie les changements locaux vers /misenjour/ (reprise apres coupure).'
+
+    def report(self, phase, **values):
+        SyncMonitor.objects.update_or_create(source=settings.SYNC_SOURCE,
+                                             defaults={'phase': phase, **values})
 
     def add_arguments(self, parser):
         parser.add_argument('--watch', action='store_true')
@@ -43,20 +48,30 @@ class Command(BaseCommand):
             while True:
                 try:
                     close_old_connections()
+                    self.report('sending')
                     if self.opener is None:
                         self.connect()
                     self.send_once()
                 except KeyboardInterrupt:
+                    self.report('stopped')
                     return
                 except Exception as error:
+                    try:
+                        self.report('error', last_error=('Le serveur refuse le transfert. Verifiez la console.'
+                                    if isinstance(error, CommandError) else
+                                    'Connexion ou lecture impossible. Le programme va reessayer.'))
+                    except Exception:
+                        pass  # Une panne de la base locale ne doit pas arreter les reprises.
                     if not options['watch']:
                         raise CommandError(str(error)) from error
                     self.stderr.write(f'En attente, nouvel essai dans {options["interval"]} s : {error}')
                 if not options['watch']:
+                    self.report('stopped')
                     return
                 try:
                     time.sleep(options['interval'])
                 except KeyboardInterrupt:
+                    self.report('stopped')
                     return
 
     def connect(self):
@@ -95,6 +110,7 @@ class Command(BaseCommand):
                        if state.snapshot.get(identity) != hashes[identity]}
             deletes = sorted(set(state.snapshot) - set(current))
             if not changes and not deletes:
+                self.report('idle', last_error='')
                 self.stdout.write('Aucune modification en attente.')
                 return
             state.pending = {'payload': {'source': settings.SYNC_SOURCE,
@@ -119,4 +135,6 @@ class Command(BaseCommand):
         state.snapshot = state.pending['snapshot']
         state.pending = {}
         state.save()
+        self.report('idle', last_success=timezone.now(), last_error='',
+                    sent_changes=len(payload['changes']), sent_deletes=len(payload['deletes']))
         self.stdout.write(self.style.SUCCESS(f'Lot {state.revision} synchronise.'))

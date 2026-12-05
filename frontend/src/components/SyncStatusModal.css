@@ -1,0 +1,20 @@
+.sync-backdrop { z-index: 200; }
+.sync-panel { width: min(520px, 100%); max-height: calc(100dvh - 36px); overflow: auto; padding: 26px; border-radius: 18px; background: #fff; box-shadow: 0 24px 80px #09233240; color: #203b4e; }
+.sync-panel .modal-header { margin-bottom: 24px; }
+.sync-panel .modal-header h2 { font-size: 21px; }
+.sync-state { display: flex; align-items: flex-start; gap: 12px; padding: 17px; border-radius: 12px; background: #f1f5f7; }
+.sync-state strong { font-size: 14px; }
+.sync-state p { margin: 5px 0 0; font-size: 12px; line-height: 1.6; }
+.sync-dot { flex-shrink: 0; width: 9px; height: 9px; margin-top: 5px; border-radius: 50%; background: #8394a0; }
+.sync-ok { background: #eaf7f2; color: #16634c; }.sync-ok .sync-dot { background: #238763; }
+.sync-busy { background: #edf4ff; color: #275da5; }.sync-busy .sync-dot { background: #3676d0; }
+.sync-warning { background: #fff5e5; color: #875b12; }.sync-warning .sync-dot { background: #c28a23; }
+.sync-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0; }
+.sync-metrics > div { display: grid; gap: 6px; padding: 17px; border: 1px solid #e4ebee; border-radius: 12px; }
+.sync-metrics strong { font-size: 27px; letter-spacing: -.04em; }.sync-metrics span { color: #6d7f8b; font-size: 12px; }
+.sync-details { margin: 0; }.sync-details > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 7px 14px; padding: 13px 0; border-bottom: 1px solid #edf1f3; font-size: 12px; }
+.sync-details dt { color: #73848e; }.sync-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.sync-note { margin: 17px 0 0; color: #788995; font-size: 11px; line-height: 1.7; }
+.sync-error { padding: 12px; background: #fff1ec; border-radius: 9px; color: #a4472b; font-size: 12px; line-height: 1.6; margin: 12px 0; }
+.sync-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 22px; }.sync-footer small { color: #788995; font-size: 11px; }
+@media (max-width: 560px) { .sync-panel { padding: 18px; }.sync-panel .modal-header h2 { font-size: 18px; } }

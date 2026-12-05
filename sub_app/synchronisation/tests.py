@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 import urllib.request
 
 from sub_app.noyau.models import IdentiteEtablissement
-from .models import SyncState
+from .models import SyncState, SyncMonitor
 from .service import digest, serialize
 
 
@@ -44,6 +44,26 @@ class ReceiveTests(TransactionTestCase):
         client.force_login(self.admin)
         self.assertEqual(client.post('/misenjour/', json.dumps(self.payload()),
                                     content_type='application/json').status_code, 403)
+
+    @override_settings(SYNC_RECEIVER=False)
+    def test_monitor_reports_pending_and_detects_stale_process(self):
+        import datetime
+        from django.utils import timezone
+        SyncState.objects.create(source='test', pending={'payload': {
+            'changes': {'private-data': {'secret': 'never exposed'}}, 'deletes': ['old-row']}})
+        monitor = SyncMonitor.objects.create(source='test', phase='sending')
+        response = self.client.get('/misenjour/statut/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['phase'], 'sending')
+        self.assertEqual(response.json()['pending_changes'], 1)
+        self.assertEqual(response.json()['pending_deletes'], 1)
+        self.assertNotContains(response, 'never exposed')
+        SyncMonitor.objects.filter(pk=monitor.pk).update(heartbeat=timezone.now() - datetime.timedelta(minutes=3))
+        self.assertEqual(self.client.get('/misenjour/statut/').json()['phase'], 'stopped')
+
+    def test_monitor_requires_admin(self):
+        self.client.logout()
+        self.assertEqual(self.client.get('/misenjour/statut/').status_code, 403)
 
     def test_create_retry_update_delete(self):
         first = self.payload()

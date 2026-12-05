@@ -9,7 +9,7 @@ export default defineConfig({
   server: {
     host: '0.0.0.0',
     proxy: Object.fromEntries(
-      ['/admin', '/comptes', '/eleves', '/frais_scolaires', '/depense', '/repartition', '/api', '/media']
+      ['/admin', '/comptes', '/eleves', '/frais_scolaires', '/depense', '/repartition', '/misenjour', '/api', '/media']
         .map((path) => [path, { target: 'http://127.0.0.1:8000' }]),
     ),
   },

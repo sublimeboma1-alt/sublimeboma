@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useJeton } from '../features/auth/context/JetonContext'
 import JetonModal from '../features/auth/components/JetonModal'
+import SyncStatusModal from './SyncStatusModal'
 import { useAuth } from '../features/auth/context/authState'
 import { API_BASE_URL } from '../services/apiClient'
 
@@ -44,6 +45,7 @@ const navSections = [
     icon: '⚙',
     items: [
       { label: 'Parametres de repartition', href: '#parametres' },
+      { label: 'Suivi de synchronisation', action: 'sync.open', superuserOnly: true },
       { label: 'Administration Django', href: `${API_BASE_URL}/admin/`, superuserOnly: true },
       { label: 'Quitter', action: 'session.logout', isDanger: true },
     ],
@@ -55,6 +57,7 @@ function AppNavbar({ identity, onNavigate }) {
   const { estActif, jeton, effacer } = useJeton()
   const [openMenu, setOpenMenu] = useState('')
   const [jetonModalOpen, setJetonModalOpen] = useState(false)
+  const [syncOpen, setSyncOpen] = useState(false)
   const navRef = useRef(null)
 
   useEffect(() => {
@@ -137,7 +140,8 @@ function AppNavbar({ identity, onNavigate }) {
                               role="menuitem"
                               className={item.isDanger ? 'danger-action' : undefined}
                               onClick={() => {
-                                onNavigate?.(item.action)
+                                if (item.action === 'sync.open') setSyncOpen(true)
+                                else onNavigate?.(item.action)
                                 setOpenMenu('')
                               }}
                             >
@@ -185,6 +189,7 @@ function AppNavbar({ identity, onNavigate }) {
           setOpenMenu('Finances')
         }}
       />
+      {syncOpen && <SyncStatusModal onClose={() => setSyncOpen(false)} />}
     </>
   )
 }
