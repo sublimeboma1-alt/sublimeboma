@@ -40,6 +40,7 @@ node_modules/
 /documents/
 /demarrer_sublime.bat
 /synchroniser_sublime.bat
+/mettre_a_jour_sublime.ps1
 
 # Fichiers temporaires des outils
 .idea/
