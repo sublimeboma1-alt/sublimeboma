@@ -21,6 +21,7 @@ from sublime import settings
 from django.conf.urls.static import static
 
 urlpatterns = [
+    path('misenjour/', include('sub_app.synchronisation.urls')),
     path('admin/', admin.site.urls),
     path('comptes/', include('sub_app.comptes.urls')),
     path('', include('sub_app.noyau.urls')),
@@ -28,7 +29,6 @@ urlpatterns = [
     path('frais_scolaires/', include('sub_app.frais_scolaires.urls')),
     path('depense/', include('sub_app.depense.urls')),  
     path('repartition/', include('sub_app.repartition.urls')),
-    path('regularisations/', include('sub_app.regularisations.urls')),
 ]
 # Servir les fichiers téléversés depuis le dossier local media/.
 urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

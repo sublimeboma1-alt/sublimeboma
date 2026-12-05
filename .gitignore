@@ -1,0 +1,50 @@
+# Python et environnements locaux
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Dependances JavaScript (garder frontend/dist pour le site Django)
+node_modules/
+.vite/
+
+# Donnees, sauvegardes et fichiers des utilisateurs
+*.sqlite3
+*.sqlite3-*
+*.sql
+*.sql.gz
+*.sql.zip
+/media/
+/backups/
+/backup/
+/logs/
+*.log
+/staticfiles/
+
+# Secrets et configuration propre au poste
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+
+# Installation Windows et documents generes localement
+/installer/
+/documents/
+/demarrer_sublime.bat
+/synchroniser_sublime.bat
+
+# Fichiers temporaires des outils
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak

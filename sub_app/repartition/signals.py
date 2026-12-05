@@ -7,5 +7,5 @@ from .services import create_payment_distribution
 
 @receiver(post_save, sender=Paiement)
 def distribute_valid_payment(sender, instance, created, **kwargs):
-    if created:
+    if created and not kwargs.get('raw', False):
         create_payment_distribution(instance)

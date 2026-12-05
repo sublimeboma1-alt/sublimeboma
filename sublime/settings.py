@@ -10,7 +10,9 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 import pymysql
+
 pymysql.install_as_MySQLdb()
+
 from pathlib import Path
 import os
 
@@ -28,13 +30,17 @@ SECRET_KEY = 'django-insecure-q-)s-tz%r!)z_=@oz5f9k*+&p)^z*sf#uohj8x3_95s%p_iqyh
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['sublimeboma.pythonanywhere.com', '127.0.0.1', 'localhost']
+ALLOWED_HOSTS = ['sublimeboma.pythonanywhere.com', '127.0.0.1', 'localhost', '192.168.1.198', '172.29.176.1', '192.168.178.26']
 CSRF_TRUSTED_ORIGINS = [
     'https://sublimeboma.pythonanywhere.com',
     'http://127.0.0.1:5173',
+    'http://127.0.0.1:8000',
     'http://localhost:5173',
     'http://127.0.0.1:5174',
     'http://localhost:5174',
+    'http://192.168.1.198:8000',
+    'http://172.29.176.1:8000'
+    'http://192.168.178.26:8000'
 ]
 CORS_ALLOWED_ORIGINS = CSRF_TRUSTED_ORIGINS
 
@@ -54,7 +60,7 @@ INSTALLED_APPS = [
     'sub_app.frais_scolaires',
     'sub_app.depense',  # Ajout de l'application des dépenses
     'sub_app.repartition',
-    'sub_app.regularisations',
+    'sub_app.synchronisation',
 ]
 
 MIDDLEWARE = [
@@ -100,12 +106,13 @@ CACHES = {
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.mysql',
-        'NAME': 'maspboma$sublimeboma',
-        'USER': 'maspboma',
-        'PASSWORD': 'jos123@#',
-        'HOST': 'maspboma.mysql.pythonanywhere-services.com',
-        'PORT': '3306',
+        'NAME': os.environ.get('DB_NAME', 'sublime_local'),
+        'USER': os.environ.get('DB_USER', 'root'),
+        'PASSWORD': os.environ.get('DB_PASSWORD', 'jos123@#'),
+        'HOST': os.environ.get('DB_HOST', '127.0.0.1'),
+        'PORT': os.environ.get('DB_PORT', '3306'),
         'OPTIONS': {
+            'charset': 'utf8mb4',
             'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
         },
     }
@@ -171,3 +178,11 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 
 LOGIN_URL = 'comptes:login'
+
+# Le poste local conserve sa base MySQL. Seul le serveur active la reception.
+SYNC_RECEIVER = os.environ.get('SUBLIME_SYNC_RECEIVER', '0') == '1'
+SYNC_TOKEN = os.environ.get('SUBLIME_SYNC_TOKEN', '')
+SYNC_SOURCE = os.environ.get('SUBLIME_SYNC_SOURCE', 'sublime-boma-local')
+SYNC_URL = os.environ.get('SUBLIME_SYNC_URL', 'https://sublimeboma.pythonanywhere.com/misenjour/')
+SYNC_ALLOW_INITIAL_REPLACE = os.environ.get('SUBLIME_SYNC_ALLOW_INITIAL_REPLACE', '0') == '1'
+DATA_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024 * 1024

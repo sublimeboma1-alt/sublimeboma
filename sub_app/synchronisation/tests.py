@@ -1,0 +1,93 @@
+import json
+from unittest.mock import patch
+from io import BytesIO
+
+from django.test import TransactionTestCase, override_settings
+
+from sub_app.noyau.models import IdentiteEtablissement
+from .models import SyncState
+from .service import digest, serialize
+
+
+@override_settings(SYNC_RECEIVER=True, SYNC_TOKEN='x' * 40, SYNC_SOURCE='test')
+class ReceiveTests(TransactionTestCase):
+    def payload(self, name='Ecole', revision=1):
+        row = serialize(IdentiteEtablissement(id=900, nom=name))
+        # auto_now fields must have concrete values in a fixture.
+        row['fields']['date_creation'] = '2026-01-01T00:00:00Z'
+        row['fields']['date_modification'] = '2026-01-01T00:00:00Z'
+        return {'source': 'test', 'revision': revision,
+                'changes': {'noyau.identiteetablissement:900': {'row': row, 'files': {}}}, 'deletes': []}
+
+    def send(self, payload, token='x' * 40):
+        return self.client.post('/misenjour/', json.dumps(payload), content_type='application/json',
+                                HTTP_AUTHORIZATION='Bearer ' + token)
+
+    def test_authentication(self):
+        self.assertEqual(self.send(self.payload(), 'incorrect').status_code, 403)
+        self.assertFalse(SyncState.objects.exists())
+
+    def test_create_retry_update_delete(self):
+        first = self.payload()
+        self.assertEqual(self.send(first).status_code, 200)
+        self.assertEqual(self.send(first).status_code, 200)
+        self.assertEqual(IdentiteEtablissement.objects.get(pk=900).nom, 'Ecole')
+        self.assertEqual(self.send(self.payload('Modifie', 2)).status_code, 200)
+        self.assertEqual(IdentiteEtablissement.objects.get(pk=900).nom, 'Modifie')
+        deletion = {'source': 'test', 'revision': 3, 'changes': {},
+                    'deletes': ['noyau.identiteetablissement:900']}
+        self.assertEqual(self.send(deletion).status_code, 200)
+        self.assertFalse(IdentiteEtablissement.objects.filter(pk=900).exists())
+
+    def test_conflict_and_atomic_rollback(self):
+        self.assertEqual(self.send(self.payload()).status_code, 200)
+        IdentiteEtablissement.objects.filter(pk=900).update(nom='Modification en ligne')
+        self.assertEqual(self.send(self.payload('Local', 2)).status_code, 409)
+        self.assertEqual(IdentiteEtablissement.objects.get(pk=900).nom, 'Modification en ligne')
+        self.assertEqual(SyncState.objects.get().revision, 1)
+
+    def test_invalid_batch_rolls_back_first_row(self):
+        payload = self.payload()
+        payload['changes']['noyau.identiteetablissement:901'] = {'row': {
+            'model': 'noyau.identiteetablissement', 'pk': 901, 'fields': {'inconnu': True}}}
+        with self.assertLogs('sub_app.synchronisation.views', level='ERROR'):
+            self.assertEqual(self.send(payload).status_code, 409)
+        self.assertFalse(IdentiteEtablissement.objects.filter(pk=900).exists())
+
+    def test_initial_collision_is_blocked(self):
+        IdentiteEtablissement.objects.create(pk=900, nom='Autre ecole')
+        self.assertEqual(self.send(self.payload()).status_code, 409)
+
+    @override_settings(SYNC_RECEIVER=False, SYNC_URL='https://example.com/misenjour/')
+    def test_offline_batch_is_retried_before_new_changes(self):
+        from .management.commands.sync_online import Command
+        command = Command()
+        IdentiteEtablissement.objects.create(nom='Avant la coupure')
+        with patch('urllib.request.OpenerDirector.open', side_effect=OSError('Hors connexion')):
+            with self.assertRaises(OSError):
+                command.send_once()
+        state = SyncState.objects.get(source='test')
+        payload = state.pending['payload']
+        self.assertTrue(payload)
+        later = IdentiteEtablissement.objects.create(nom='Cree apres la coupure')
+        ack = BytesIO(json.dumps({'revision': payload['revision'], 'digest': digest(payload)}).encode())
+        with patch('urllib.request.OpenerDirector.open', return_value=ack):
+            command.send_once()
+        state.refresh_from_db()
+        self.assertFalse(state.pending)
+        self.assertEqual(state.revision, 1)
+        # The newly created row will appear in the next diff.
+        self.assertNotIn(f'noyau.identiteetablissement:{later.pk}', state.snapshot)
+
+    def test_wrong_revision(self):
+        self.assertEqual(self.send(self.payload(revision=2)).status_code, 409)
+        self.assertFalse(IdentiteEtablissement.objects.filter(pk=900).exists())
+
+    def test_snapshot_detects_bulk_updates(self):
+        from .service import snapshot
+        obj = IdentiteEtablissement.objects.create(nom='Avant')
+        before = snapshot()
+        IdentiteEtablissement.objects.filter(pk=obj.pk).update(nom='Apres')
+        after = snapshot()
+        identity = f'noyau.identiteetablissement:{obj.pk}'
+        self.assertNotEqual(digest(before[identity]), digest(after[identity]))

@@ -214,7 +214,7 @@ class FraisScolaireAdmin(admin.ModelAdmin):
     )
     
     def eleve_display(self, obj):
-        return f"{obj.eleve.nom} {obj.eleve.prenom}"
+        return f"{obj.eleve.nom} {obj.eleve.post_nom} {obj.eleve.prenom}"
     eleve_display.short_description = "Élève"
     eleve_display.admin_order_field = 'eleve__nom'
     
@@ -372,7 +372,7 @@ class PaiementAdmin(admin.ModelAdmin):
     )
     
     def eleve_display(self, obj):
-        return f"{obj.eleve.nom} {obj.eleve.prenom}"
+        return f"{obj.eleve.nom} {obj.eleve.post_nom} {obj.eleve.prenom}"
     eleve_display.short_description = "Élève"
     eleve_display.admin_order_field = 'eleve__nom'
     
