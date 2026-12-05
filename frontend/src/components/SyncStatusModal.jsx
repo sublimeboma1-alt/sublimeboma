@@ -9,6 +9,7 @@ const phases = {
   stopped: ['Programme arrêté ou inactif', 'Lancez synchroniser.py sur le poste local pour reprendre.', 'neutral'],
   received: ['Données reçues', 'Le site a confirmé la réception du dernier lot.', 'ok'],
   waiting: ['En attente du premier envoi', 'Aucun lot reçu pour le moment.', 'neutral'],
+  setup: ['Connexion au site à renseigner', 'Indiquez votre compte une seule fois pour activer les envois automatiques.', 'neutral'],
 }
 
 function date(value) {
@@ -20,6 +21,11 @@ export default function SyncStatusModal({ onClose }) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [refresh, setRefresh] = useState(0)
+  const [editing, setEditing] = useState(false)
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState('')
   const panel = useRef(null)
 
   useEffect(() => {
@@ -28,7 +34,7 @@ export default function SyncStatusModal({ onClose }) {
     function keyboard(event) {
       if (event.key === 'Escape') onClose()
       if (event.key === 'Tab') {
-        const buttons = panel.current?.querySelectorAll('button:not(:disabled)')
+        const buttons = panel.current?.querySelectorAll('button:not(:disabled), input:not(:disabled)')
         if (!buttons?.length) return
         const first = buttons[0]
         const last = buttons[buttons.length - 1]
@@ -58,6 +64,19 @@ export default function SyncStatusModal({ onClose }) {
   }, [refresh])
 
   const [label, description, tone] = phases[data?.phase] || ['Chargement du suivi', 'Connexion au suivi…', 'neutral']
+  async function saveConnection(event) {
+    event.preventDefault()
+    setSaving(true)
+    setNotice('')
+    try {
+      const result = await apiClient.post('/misenjour/connexion/', { username, password })
+      setPassword('')
+      setEditing(false)
+      setNotice(result.detail)
+      setRefresh((value) => value + 1)
+    } catch (failure) { setError(failure.message) }
+    finally { setSaving(false) }
+  }
   return (
     <div className="modal-backdrop sync-backdrop" onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
       <section className="sync-panel" role="dialog" aria-modal="true" aria-labelledby="sync-title" ref={panel}>
@@ -81,6 +100,15 @@ export default function SyncStatusModal({ onClose }) {
             <div><dt>Destination</dt><dd>sublimeboma.pythonanywhere.com</dd></div>
           </dl>
           {data.last_error && <p className="sync-error">{data.last_error}</p>}
+          {notice && <p className="sync-note" role="status">{notice}</p>}
+          {data.mode === 'sender' && ((!data.configured || editing) ?
+            <form className="sync-connection" onSubmit={saveConnection}>
+              <strong>Connexion au site en ligne</strong>
+              <p>À renseigner une seule fois. Windows protège le mot de passe sur ce poste.</p>
+              <label>Compte administrateur du site<input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" required disabled={saving} /></label>
+              <label>Mot de passe du site<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required disabled={saving} /></label>
+              <button className="primary-action" disabled={saving} type="submit">{saving ? 'Enregistrement…' : 'Activer la connexion automatique'}</button>
+            </form> : <button type="button" className="ghost-action" onClick={() => setEditing(true)}>Modifier la connexion au site</button>)}
           {data.mode === 'sender' && <p className="sync-note">Les changements sont vérifiés toutes les 30 secondes lorsque le programme est lancé. Le compteur affiche les lots préparés en attente.</p>}
         </>}
         <footer className="sync-footer"><small>Suivi actualisé toutes les 5 secondes</small>

@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from sub_app.synchronisation.models import SyncState, SyncMonitor
 from sub_app.synchronisation.service import digest, snapshot
+from sub_app.synchronisation.credentials import load_credentials
 
 
 class Command(BaseCommand):
@@ -26,6 +27,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument('--watch', action='store_true')
         parser.add_argument('--interval', type=int, default=30)
+        parser.add_argument('--background', action='store_true')
 
     def handle(self, *args, **options):
         if settings.SYNC_RECEIVER:
@@ -34,8 +36,10 @@ class Command(BaseCommand):
             raise CommandError('SUBLIME_SYNC_URL doit utiliser HTTPS.')
         if options['interval'] < 1:
             raise CommandError('Intervalle minimum : 1 seconde.')
-        self.username = input('Compte administrateur du site : ').strip()
-        self.password = getpass('Mot de passe du site : ')
+        if not options['background']:
+            self.username = input('Compte administrateur du site : ').strip()
+            self.password = getpass('Mot de passe du site : ')
+        remembered = None
         self.opener = None
         # Verrou de processus, libere automatiquement meme en cas de crash.
         with socket.socket() as lock:
@@ -48,6 +52,17 @@ class Command(BaseCommand):
             while True:
                 try:
                     close_old_connections()
+                    if options['background']:
+                        credentials = load_credentials()
+                        if not credentials:
+                            self.report('setup', last_error='')
+                            time.sleep(options['interval'])
+                            continue
+                        if credentials != remembered:
+                            self.username = credentials['username']
+                            self.password = credentials['password']
+                            self.opener = None
+                            remembered = credentials
                     self.report('sending')
                     if self.opener is None:
                         self.connect()

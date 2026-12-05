@@ -65,6 +65,23 @@ class ReceiveTests(TransactionTestCase):
         self.client.logout()
         self.assertEqual(self.client.get('/misenjour/statut/').status_code, 403)
 
+    @override_settings(SYNC_RECEIVER=False)
+    def test_windows_credentials_encrypted_and_configure_requires_admin(self):
+        import tempfile
+        from pathlib import Path
+        from .credentials import load_credentials
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'credentials.bin'
+            with self.settings(SYNC_CREDENTIAL_FILE=path):
+                response = self.client.post('/misenjour/connexion/', json.dumps({
+                    'username': 'admin-en-ligne', 'password': 'a-private-password-123'}), content_type='application/json')
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn(b'a-private-password-123', path.read_bytes())
+                self.assertEqual(load_credentials()['password'], 'a-private-password-123')
+                self.assertTrue(self.client.get('/misenjour/statut/').json()['configured'])
+                self.client.logout()
+                self.assertEqual(self.client.post('/misenjour/connexion/', '{}', content_type='application/json').status_code, 403)
+
     def test_create_retry_update_delete(self):
         first = self.payload()
         self.assertEqual(self.send(first).status_code, 200)

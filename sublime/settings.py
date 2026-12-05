@@ -187,5 +187,6 @@ SYNC_RECEIVER = os.environ.get(
 ) == '1'
 SYNC_SOURCE = os.environ.get('SUBLIME_SYNC_SOURCE', 'sublime-boma-local')
 SYNC_URL = os.environ.get('SUBLIME_SYNC_URL', 'https://sublimeboma.pythonanywhere.com/misenjour/')
+SYNC_CREDENTIAL_FILE = BASE_DIR / '.sync-credentials'
 SYNC_ALLOW_INITIAL_REPLACE = os.environ.get('SUBLIME_SYNC_ALLOW_INITIAL_REPLACE', '0') == '1'
 DATA_UPLOAD_MAX_MEMORY_SIZE = 64 * 1024 * 1024

@@ -10,6 +10,27 @@ from django.utils import timezone
 
 from .models import SyncState, SyncMonitor
 from .service import apply, digest
+from .credentials import credential_path, save_credentials
+
+
+@csrf_protect
+@require_POST
+def configure(request):
+    if settings.SYNC_RECEIVER or not request.user.is_authenticated or not request.user.is_superuser:
+        return JsonResponse({'detail': 'Configuration reservee a l’administrateur local'}, status=403)
+    try:
+        payload = json.loads(request.body)
+        username = payload['username'].strip()
+        password = payload['password']
+        if not username or not isinstance(password, str) or not password:
+            raise ValueError('Saisissez le compte administrateur du site et son mot de passe.')
+        save_credentials(username, password)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return JsonResponse({'detail': 'Compte et mot de passe requis.'}, status=400)
+    except Exception:
+        logging.getLogger(__name__).exception('Echec de configuration de la connexion automatique')
+        return JsonResponse({'detail': 'Impossible d’enregistrer la connexion sur ce poste.'}, status=500)
+    return JsonResponse({'detail': 'Connexion enregistree. Le programme va verifier le compte et reprendre automatiquement.'})
 
 
 @require_GET
@@ -25,6 +46,7 @@ def status(request):
         monitor.phase if alive else 'stopped')
     response = JsonResponse({
         'mode': 'receiver' if receiver else 'sender', 'phase': phase,
+        'configured': credential_path().exists() if not receiver else True,
         'revision': state.revision if state else 0,
         'last_success': state.updated_at if receiver and state and state.revision else (
             monitor.last_success if monitor else None),

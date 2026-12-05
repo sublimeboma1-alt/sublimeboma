@@ -1,3 +1,11 @@
+VERSION WINDOWS INSTALLEE (SETUP 1.1.0)
+La synchronisation demarre automatiquement avec le serveur Sublime.
+Ouvrir Administration > Suivi de synchronisation et renseigner une seule fois
+le compte administrateur du site et son mot de passe. Windows les protege
+sur le poste et le programme reprend automatiquement apres redemarrage.
+Aucun terminal a laisser ouvert. Aucun jeton secret a configurer.
+
+MODE MANUEL DEPUIS LE PROJET
 ENVOYER LES DONNEES LOCALES EN LIGNE
 
 Sur votre poste, lancer simplement :
