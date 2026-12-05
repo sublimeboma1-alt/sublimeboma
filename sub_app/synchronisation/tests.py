@@ -14,6 +14,15 @@ from .service import digest, serialize
 @override_settings(SYNC_RECEIVER=True, SYNC_SOURCE='test')
 class ReceiveTests(TransactionTestCase):
     @override_settings(SYNC_RECEIVER=False)
+    def test_hosted_receiver_does_not_require_windows_credentials_module(self):
+        import sys
+        with patch.dict(sys.modules, {'sub_app.synchronisation.credentials': None}):
+            self.assertEqual(self.send(self.payload()).status_code, 200)
+            response = self.client.get('/misenjour/statut/', HTTP_HOST='sublimeboma.pythonanywhere.com')
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(response.json()['configured'])
+
+    @override_settings(SYNC_RECEIVER=False)
     def test_url_triggers_receive_without_configuration_flag(self):
         self.assertEqual(self.send(self.payload()).status_code, 200)
         self.assertEqual(IdentiteEtablissement.objects.get(pk=900).nom, 'Ecole')

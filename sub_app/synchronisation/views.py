@@ -10,7 +10,6 @@ from django.utils import timezone
 
 from .models import SyncState, SyncMonitor
 from .service import apply, digest
-from .credentials import credential_path, save_credentials
 
 
 def receiver_mode(request):
@@ -25,6 +24,8 @@ def configure(request):
     if receiver_mode(request) or not request.user.is_authenticated or not request.user.is_superuser:
         return JsonResponse({'detail': 'Configuration reservee a l’administrateur local'}, status=403)
     try:
+        # Le stockage Windows n'est necessaire que sur le poste emetteur.
+        from .credentials import save_credentials
         payload = json.loads(request.body)
         username = payload['username'].strip()
         password = payload['password']
@@ -48,11 +49,15 @@ def status(request):
     pending = (state.pending or {}).get('payload', {}) if state else {}
     alive = bool(monitor and (timezone.now() - monitor.heartbeat).total_seconds() < 120)
     receiver = receiver_mode(request)
+    configured = True
+    if not receiver:
+        from .credentials import credential_path
+        configured = credential_path().exists()
     phase = ('received' if state and state.revision else 'waiting') if receiver else (
         monitor.phase if alive else 'stopped')
     response = JsonResponse({
         'mode': 'receiver' if receiver else 'sender', 'phase': phase,
-        'configured': credential_path().exists() if not receiver else True,
+        'configured': configured,
         'revision': state.revision if state else 0,
         'last_success': state.updated_at if receiver and state and state.revision else (
             monitor.last_success if monitor else None),
