@@ -10,11 +10,16 @@ from django.core.files.base import ContentFile
 from django.db import connection, models, transaction
 
 
+# Les acces temporaires ne sont pas des donnees scolaires ou comptables.
+LOCAL_ONLY_MODELS = {'frais_scolaires.codejeton'}
+
+
 def models_to_sync():
     return [apps.get_model('auth.User')] + [
         model for model in apps.get_models()
         if model.__module__.startswith('sub_app.')
         and model._meta.app_label != 'synchronisation'
+        and model._meta.label_lower not in LOCAL_ONLY_MODELS
     ]
 
 
@@ -63,10 +68,14 @@ def snapshot():
 
 def apply(payload, state, allow_replace=False):
     allowed = {m._meta.label_lower: m for m in models_to_sync()}
-    changes = payload['changes']
-    deletes = payload['deletes']
-    if not isinstance(changes, dict) or not isinstance(deletes, list):
+    if not isinstance(payload['changes'], dict) or not isinstance(payload['deletes'], list):
         raise ValueError('Format invalide')
+    # Accepter les anciens lots deja prepares sans toucher a leurs empreintes :
+    # le poste peut encore transmettre des jetons avec son ancienne version.
+    changes = {identity: packet for identity, packet in payload['changes'].items()
+               if identity.rsplit(':', 1)[0] not in LOCAL_ONLY_MODELS}
+    deletes = [identity for identity in payload['deletes']
+               if identity.rsplit(':', 1)[0] not in LOCAL_ONLY_MODELS]
     if set(changes).intersection(deletes):
         raise ValueError('Operation dupliquee')
     operations = {}

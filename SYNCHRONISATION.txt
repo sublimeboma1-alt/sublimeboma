@@ -42,3 +42,9 @@ pour conserver les memes identifiants. Une collision ou une modification
 directe en ligne bloque le lot concerne pour eviter d'ecraser ces donnees.
 Ne pas effacer la table synchronisation_syncstate.
 Les fichiers absents localement sont signales sans bloquer les autres donnees.
+
+Les codes jetons d'acces aux finances (CodeJeton) restent propres a chaque
+installation : ils ne sont ni copies ni supprimes par la synchronisation.
+Les comptes existants avec le meme ID et nom utilisateur conservent leur
+mot de passe et leurs droits en ligne. Les donnees metier restent controlees
+pour eviter d'ecraser une version distante differente.

@@ -13,6 +13,35 @@ from .service import digest, serialize
 
 @override_settings(SYNC_RECEIVER=True, SYNC_SOURCE='test')
 class ReceiveTests(TransactionTestCase):
+    def test_legacy_pending_batch_preserves_finance_tokens(self):
+        from sub_app.frais_scolaires.models import CodeJeton
+        token = CodeJeton.objects.create(pk=3, code='ONLINE-TOKEN', est_actif=False)
+        packet = {'row': serialize(token), 'files': {}}
+        packet['row']['fields'].update(code='LOCAL-TOKEN', est_actif=True)
+        payload = self.payload()
+        payload['changes']['frais_scolaires.codejeton:3'] = packet
+        new_packet = json.loads(json.dumps(packet))
+        new_packet['row']['pk'] = 4
+        payload['changes']['frais_scolaires.codejeton:4'] = new_packet
+        checksum = digest(payload)
+        response = self.send(payload)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['digest'], checksum)
+        token.refresh_from_db()
+        self.assertEqual(token.code, 'ONLINE-TOKEN')
+        self.assertFalse(token.est_actif)
+        self.assertFalse(CodeJeton.objects.filter(pk=4).exists())
+        self.assertTrue(IdentiteEtablissement.objects.filter(pk=900).exists())
+        self.assertEqual(self.send({'source': 'test', 'revision': 2, 'changes': {},
+                                   'deletes': ['frais_scolaires.codejeton:3']}).status_code, 200)
+        self.assertTrue(CodeJeton.objects.filter(pk=3).exists())
+
+    def test_snapshot_excludes_finance_access_tokens(self):
+        from .service import snapshot
+        from sub_app.frais_scolaires.models import CodeJeton
+        CodeJeton.objects.create(pk=3, code='LOCAL-ONLY-TOKEN')
+        self.assertNotIn('frais_scolaires.codejeton:3', snapshot())
+
     def test_existing_account_keeps_online_password_and_permissions(self):
         identity = f'auth.user:{self.admin.pk}'
         original = self.admin.password
