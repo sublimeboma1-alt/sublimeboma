@@ -40,6 +40,31 @@ def serialize(instance):
     return row
 
 
+def business_differences(model, incoming, existing):
+    """Comparer les donnees sans confondre les horodatages automatiques."""
+    automatic = {field.name for field in model._meta.fields
+                 if getattr(field, 'auto_now', False) or getattr(field, 'auto_now_add', False)}
+    left = incoming.get('fields', {})
+    right = existing.get('fields', {})
+    return sorted(name for name in set(left) | set(right)
+                  if name not in automatic and left.get(name) != right.get(name))
+
+
+def conflict_details(model, incoming, existing):
+    names = business_differences(model, incoming, existing)
+    details = []
+    for name in names[:8]:
+        if model._meta.label_lower == 'frais_scolaires.paiement' and name in {
+            'montant_paye', 'reference', 'date_paiement', 'frais', 'eleve', 'statut', 'agent', 'mode_paiement'
+        }:
+            local = str(incoming['fields'].get(name))[:100]
+            remote = str(existing['fields'].get(name))[:100]
+            details.append(f'{name} (local={local}; en ligne={remote})')
+        else:
+            details.append(name)
+    return ', '.join(details) or 'horodatages automatiques'
+
+
 def snapshot():
     records = {}
     if connection.vendor == 'mysql' and not connection.in_atomic_block:
@@ -79,7 +104,7 @@ def apply(payload, state, allow_replace=False):
     if set(changes).intersection(deletes):
         raise ValueError('Operation dupliquee')
     operations = {}
-    preserved_users = set()
+    preserved_rows = set()
     for identity in list(changes) + deletes:
         label, pk = identity.rsplit(':', 1)
         if label not in allowed:
@@ -93,14 +118,23 @@ def apply(payload, state, allow_replace=False):
             if incoming.get('fields', {}).get('username') != obj.username:
                 raise ValueError(f'Compte different pour le meme identifiant : {identity}. '
                                  'Les noms utilisateur local et en ligne doivent correspondre.')
-            preserved_users.add(identity)
-        actual = digest(serialize(obj)) if obj else None
+            preserved_rows.add(identity)
+        existing = serialize(obj) if obj else None
+        actual = digest(existing) if obj else None
         expected = state.snapshot.get(identity)
-        if expected is not None and actual != expected and identity not in preserved_users:
+        if (expected is None and obj is not None and incoming is not None
+                and not business_differences(model, incoming, existing)
+                and not changes[identity].get('files')):
+            # Premiere synchronisation d'une copie existante : conserver la ligne
+            # en ligne si seuls les horodatages automatiques different.
+            preserved_rows.add(identity)
+        if expected is not None and actual != expected and identity not in preserved_rows:
             raise ValueError(f'Conflit en ligne : {identity}')
         if expected is None and obj is not None:
-            if not allow_replace and identity not in preserved_users and digest(incoming) != actual:
-                raise ValueError(f'Identifiant deja utilise en ligne : {identity}')
+            if not allow_replace and identity not in preserved_rows and digest(incoming) != actual:
+                details = conflict_details(model, incoming, existing) if incoming else 'suppression sans historique'
+                raise ValueError(f'Identifiant deja utilise en ligne : {identity}. '
+                                 f'Champs differents : {details}')
         if identity in deletes and expected is None:
             raise ValueError('Suppression non suivie')
         operations[identity] = (model, pk)
@@ -120,7 +154,7 @@ def apply(payload, state, allow_replace=False):
             row = packet['row']
             if key(row) != identity:
                 raise ValueError('Identifiant incoherent')
-            if identity in preserved_users:
+            if identity in preserved_rows:
                 continue
             model, _ = operations[identity]
             # Copie : ne pas modifier le contenu signe par le hash du lot.

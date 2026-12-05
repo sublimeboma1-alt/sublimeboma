@@ -13,6 +13,26 @@ from .service import digest, serialize
 
 @override_settings(SYNC_RECEIVER=True, SYNC_SOURCE='test')
 class ReceiveTests(TransactionTestCase):
+    def test_initial_copy_ignores_automatic_timestamps_without_overwriting(self):
+        obj = IdentiteEtablissement.objects.create(pk=900, nom='Ecole')
+        original_date = obj.date_creation
+        payload = self.payload()
+        payload['changes']['noyau.identiteetablissement:900']['row'] = serialize(obj)
+        payload['changes']['noyau.identiteetablissement:900']['row']['fields']['date_creation'] = '2020-01-01T00:00:00Z'
+        self.assertEqual(self.send(payload).status_code, 200)
+        obj.refresh_from_db()
+        self.assertEqual(obj.date_creation, original_date)
+
+    def test_payment_conflict_reports_business_values_and_keeps_payment_date(self):
+        from .service import business_differences, conflict_details
+        from sub_app.frais_scolaires.models import Paiement
+        local = {'fields': {'montant_paye': '200.00', 'date_paiement': '2026-12-05', 'date_modification': 'old'}}
+        remote = {'fields': {'montant_paye': '100.00', 'date_paiement': '2026-12-04', 'date_modification': 'new'}}
+        self.assertEqual(business_differences(Paiement, local, remote), ['date_paiement', 'montant_paye'])
+        message = conflict_details(Paiement, local, remote)
+        self.assertIn('local=200.00; en ligne=100.00', message)
+        self.assertIn('date_paiement', message)
+
     def test_legacy_pending_batch_preserves_finance_tokens(self):
         from sub_app.frais_scolaires.models import CodeJeton
         token = CodeJeton.objects.create(pk=3, code='ONLINE-TOKEN', est_actif=False)
