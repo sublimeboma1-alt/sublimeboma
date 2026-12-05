@@ -13,6 +13,36 @@ from .service import digest, serialize
 
 @override_settings(SYNC_RECEIVER=True, SYNC_SOURCE='test')
 class ReceiveTests(TransactionTestCase):
+    @override_settings(SYNC_RECEIVER=False)
+    def test_url_triggers_receive_without_configuration_flag(self):
+        self.assertEqual(self.send(self.payload()).status_code, 200)
+        self.assertEqual(IdentiteEtablissement.objects.get(pk=900).nom, 'Ecole')
+        self.assertEqual(self.client.get('/misenjour/').status_code, 405)
+
+    @override_settings(SYNC_RECEIVER=False)
+    def test_hosted_status_uses_receiver_mode(self):
+        response = self.client.get('/misenjour/statut/', HTTP_HOST='sublimeboma.pythonanywhere.com')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['mode'], 'receiver')
+
+    def test_error_details_and_password_redaction(self):
+        from .management.commands.sync_online import Command
+        from django.core.management.base import CommandError
+        from urllib.error import HTTPError
+        command = Command()
+        command.password = 'private-online-password'
+        failure = HTTPError('https://example.com/misenjour/', 409, 'Conflict', {},
+                            BytesIO(b'{"detail":"Identifiant deja utilise en ligne : eleves.eleve:42"}'))
+        message = command.describe_error(failure)
+        self.assertIn('HTTP 409', message)
+        self.assertIn('eleves.eleve:42', message)
+        self.assertNotIn(command.password, command.describe_error(CommandError('Erreur ' + command.password)))
+        html = HTTPError('https://example.com/misenjour/', 403, 'Forbidden', {},
+                         BytesIO(b'<html>private debug information</html>'))
+        self.assertNotIn('private debug information', command.describe_error(html))
+        self.assertIn('CSRF', command.describe_error(HTTPError(
+            'https://example.com/misenjour/', 403, 'Forbidden', {}, BytesIO(b''))))
+
     def setUp(self):
         self.admin = get_user_model().objects.create_superuser('sync-admin', password='test-password')
         self.client.force_login(self.admin)
@@ -112,6 +142,34 @@ class ReceiveTests(TransactionTestCase):
     def test_initial_collision_is_blocked(self):
         IdentiteEtablissement.objects.create(pk=900, nom='Autre ecole')
         self.assertEqual(self.send(self.payload()).status_code, 409)
+
+    def test_first_sync_existing_copy_plus_new_local_records(self):
+        common = IdentiteEtablissement.objects.create(pk=900, nom='Donnee commune')
+        remote_only = IdentiteEtablissement.objects.create(pk=902, nom='Donnee seulement en ligne')
+        payload = self.payload()
+        identity = 'noyau.identiteetablissement:900'
+        payload['changes'][identity]['row'] = serialize(common)
+        new_row = json.loads(json.dumps(payload['changes'][identity]))
+        new_row['row']['pk'] = 901
+        new_row['row']['fields']['nom'] = 'Nouvelle donnee locale'
+        payload['changes']['noyau.identiteetablissement:901'] = new_row
+        self.assertEqual(self.send(payload).status_code, 200)
+        self.assertEqual(IdentiteEtablissement.objects.filter(pk=900).count(), 1)
+        self.assertEqual(IdentiteEtablissement.objects.get(pk=901).nom, 'Nouvelle donnee locale')
+        remote_only.refresh_from_db()
+        self.assertEqual(remote_only.nom, 'Donnee seulement en ligne')
+        self.assertEqual(self.send(payload).status_code, 200)
+        self.assertEqual(IdentiteEtablissement.objects.filter(pk__in=[900, 901, 902]).count(), 3)
+
+    def test_first_sync_conflict_does_not_partially_import_new_records(self):
+        IdentiteEtablissement.objects.create(pk=900, nom='Version differente en ligne')
+        payload = self.payload()
+        new_row = json.loads(json.dumps(payload['changes']['noyau.identiteetablissement:900']))
+        new_row['row']['pk'] = 901
+        payload['changes']['noyau.identiteetablissement:901'] = new_row
+        self.assertEqual(self.send(payload).status_code, 409)
+        self.assertFalse(IdentiteEtablissement.objects.filter(pk=901).exists())
+        self.assertEqual(IdentiteEtablissement.objects.get(pk=900).nom, 'Version differente en ligne')
 
     @override_settings(SYNC_RECEIVER=False, SYNC_URL='https://example.com/misenjour/')
     def test_offline_batch_is_retried_before_new_changes(self):

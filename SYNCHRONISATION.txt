@@ -23,15 +23,13 @@ Le meme projet Django sur PythonAnywhere contient la fonction qui recoit
 les donnees a cette URL. Aucune application supplementaire n'est necessaire.
 Apres avoir envoye le code sur le site, executer python manage.py migrate.
 
-La reception s'active automatiquement quand le projet est place dans
-/home/sublimeboma/sublimeboma/ sur PythonAnywhere.
-Le fichier settings.py est donc dans /home/sublimeboma/sublimeboma/sublime/.
-Aucune variable a ajouter dans ce cas.
-Envoyer le fichier sublime/settings.py modifie puis recharger le site
-avec le bouton Reload de l'onglet Web sur PythonAnywhere.
-Le poste local Windows reste automatiquement en mode envoi.
-Si le projet est installe ailleurs, definir SUBLIME_SYNC_RECEIVER=1
-dans l'environnement du serveur avant le chargement de Django.
+La route /misenjour/ appelle directement la fonction Django de reception
+lorsque le programme local lui envoie une requete POST authentifiee.
+Aucune variable SUBLIME_SYNC_RECEIVER n'est necessaire pour accepter l'envoi.
+Mettre a jour sub_app/synchronisation/views.py sur PythonAnywhere puis
+cliquer sur Web > Reload. Le poste local renverra le lot automatiquement.
+Ouvrir simplement le lien dans un navigateur ne transfere aucune donnee.
+
 Au lancement, saisir le nom et le mot de passe de votre compte administrateur
 habituel du site (superadministrateur). Aucun secret supplementaire a creer.
 Les identifiants ne sont pas enregistres sur le disque.

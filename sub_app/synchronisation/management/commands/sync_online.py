@@ -20,6 +20,33 @@ from sub_app.synchronisation.credentials import load_credentials
 class Command(BaseCommand):
     help = 'Envoie les changements locaux vers /misenjour/ (reprise apres coupure).'
 
+    def describe_error(self, error):
+        message = self.http_error(error) if isinstance(error, urllib.error.HTTPError) else (
+            str(error).strip() or type(error).__name__)
+        for secret in (getattr(self, 'password', ''), settings.DATABASES['default'].get('PASSWORD', ''), settings.SECRET_KEY):
+            if secret:
+                message = message.replace(str(secret), '[masque]')
+        if not isinstance(error, (CommandError, urllib.error.HTTPError)):
+            message = f'{type(error).__name__} : {message}'
+        return message[:2000]
+
+    def http_error(self, error):
+        try:
+            payload = json.loads(error.read(16000).decode('utf-8', errors='replace'))
+            detail = payload.get('detail') or payload.get('message') if isinstance(payload, dict) else None
+        except (ValueError, OSError):
+            detail = None
+        if not isinstance(detail, str) or not detail.strip():
+            detail = {400: 'Requete invalide.', 401: 'Connexion au site requise.',
+                      403: 'Acces refuse : verifier la session administrateur et la protection CSRF.',
+                      404: 'Route introuvable ou reception desactivee sur le site.',
+                      413: 'Lot trop volumineux pour le serveur.',
+                      500: 'Erreur interne du site : consulter le journal PythonAnywhere.',
+                      502: 'Application du site indisponible.', 503: 'Site temporairement indisponible.'}.get(
+                          error.code, 'Le serveur a refuse la requete.')
+        # Ne jamais afficher une page HTML de diagnostic Django.
+        return f'Serveur HTTP {error.code} : {detail[:1500]}'
+
     def report(self, phase, **values):
         SyncMonitor.objects.update_or_create(source=settings.SYNC_SOURCE,
                                              defaults={'phase': phase, **values})
@@ -72,9 +99,7 @@ class Command(BaseCommand):
                     return
                 except Exception as error:
                     try:
-                        self.report('error', last_error=('Le serveur refuse le transfert. Verifiez la console.'
-                                    if isinstance(error, CommandError) else
-                                    'Connexion ou lecture impossible. Le programme va reessayer.'))
+                        self.report('error', last_error=self.describe_error(error))
                     except Exception:
                         pass  # Une panne de la base locale ne doit pas arreter les reprises.
                     if not options['watch']:
@@ -106,7 +131,7 @@ class Command(BaseCommand):
             with opener.open(request, timeout=45) as response:
                 session = json.load(response)
         except urllib.error.HTTPError as error:
-            raise CommandError('Connexion refusee : verifier votre compte et mot de passe du site.') from error
+            raise CommandError('Connexion au site : ' + self.http_error(error)) from error
         if not session.get('user', {}).get('is_superuser'):
             raise CommandError('Ce compte doit etre superadministrateur sur le site.')
         self.csrf = session['csrf_token']
@@ -142,8 +167,7 @@ class Command(BaseCommand):
         except urllib.error.HTTPError as error:
             if error.code in (401, 403):
                 self.opener = None
-            detail = error.read(2000).decode(errors='replace')
-            raise CommandError(f'Serveur HTTP {error.code} : {detail}') from error
+            raise CommandError(self.http_error(error)) from error
         if ack.get('revision') != payload['revision'] or ack.get('digest') != digest(payload):
             raise CommandError('Accuse de reception invalide ; lot conserve.')
         state.revision = payload['revision']

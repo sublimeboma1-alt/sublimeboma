@@ -13,10 +13,16 @@ from .service import apply, digest
 from .credentials import credential_path, save_credentials
 
 
+def receiver_mode(request):
+    # Le domaine sert uniquement a presenter le suivi du site en mode reception.
+    # La fonction HTTP de reception ne depend d'aucun chemin d'installation.
+    return settings.SYNC_RECEIVER or request.get_host().split(':', 1)[0] == 'sublimeboma.pythonanywhere.com'
+
+
 @csrf_protect
 @require_POST
 def configure(request):
-    if settings.SYNC_RECEIVER or not request.user.is_authenticated or not request.user.is_superuser:
+    if receiver_mode(request) or not request.user.is_authenticated or not request.user.is_superuser:
         return JsonResponse({'detail': 'Configuration reservee a l’administrateur local'}, status=403)
     try:
         payload = json.loads(request.body)
@@ -41,7 +47,7 @@ def status(request):
     monitor = SyncMonitor.objects.filter(source=settings.SYNC_SOURCE).first()
     pending = (state.pending or {}).get('payload', {}) if state else {}
     alive = bool(monitor and (timezone.now() - monitor.heartbeat).total_seconds() < 120)
-    receiver = settings.SYNC_RECEIVER
+    receiver = receiver_mode(request)
     phase = ('received' if state and state.revision else 'waiting') if receiver else (
         monitor.phase if alive else 'stopped')
     response = JsonResponse({
@@ -64,8 +70,6 @@ def status(request):
 @csrf_protect
 @require_POST
 def receive(request):
-    if not settings.SYNC_RECEIVER:
-        return JsonResponse({'detail': 'Reception desactivee'}, status=404)
     if not request.user.is_authenticated or not request.user.is_active or not request.user.is_superuser:
         return JsonResponse({'detail': 'Connexion administrateur requise'}, status=403)
     try:
